@@ -316,7 +316,8 @@ public class AiHelpClient {
                                   Target target, Consumer<String> onChunk) throws IOException {
         return switch (target.provider()) {
             case ANTHROPIC -> streamAnthropic(question, systemBlocks, target.model(),
-                    claudeAccount(config, target), onChunk);
+                    revealed(claudeAccount(config, target).getApiKey(), SpawnConfig.ClaudeConfig.NAMESPACE,
+                            target.accountName()), onChunk);
             case VERTEX -> streamVertex(question, systemBlocks, target.model(),
                     claudeAccount(config, target), onChunk);
             case OPENAI -> streamOpenAI(question, String.join("", systemBlocks), target.model(),
@@ -479,11 +480,23 @@ public class AiHelpClient {
             throw new IOException("The " + namespace + " account '" + target.accountName() + "' no longer has an API key."
                     + " Add one with 'isx account add " + namespace + "'.");
         }
-        return key;
+        return revealed(key, namespace, target.accountName());
+    }
+
+    /** {@code key} as read from config.yaml, or what its command prints when it is given as one (#2843). */
+    private static String revealed(String key, String namespace, String accountName) throws IOException {
+        var why = new StringBuilder();
+        var revealed = dev.incusspawn.config.SecretCommands.reveal(key,
+                "the API key of " + namespace + " account '" + accountName + "'", why::append);
+        if (revealed.isEmpty()) {
+            throw new IOException(why.isEmpty() ? "The command for the API key of " + namespace + " account '"
+                    + accountName + "' failed a moment ago; it is run again in a minute." : why + ".");
+        }
+        return revealed;
     }
 
     private static StreamEnd streamAnthropic(String question, List<String> systemBlocks, String model,
-                                         SpawnConfig.ClaudeAccount account,
+                                         String apiKey,
                                          Consumer<String> onChunk) throws IOException {
         var body = messagesBody("model", model, question, systemBlocks);
 
@@ -494,7 +507,7 @@ public class AiHelpClient {
                 .timeout(Duration.ofSeconds(120))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toJsonString()));
 
-        builder.header("x-api-key", account.getApiKey());
+        builder.header("x-api-key", apiKey);
 
         return processStream(sendStream(builder.build()), onChunk);
     }

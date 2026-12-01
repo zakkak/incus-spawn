@@ -413,6 +413,7 @@ A declared leaf also holds anywhere under its namespace, which is what covers `c
 `isx doctor --bundle` (`SupportBundle`) is the first consumer: the config is redacted structurally, every other file is scrubbed, and `SupportBundle.add()` is the only way into the archive so a new collector cannot leak by forgetting.
 `isx doctor --explain` (`DoctorExplain`, #1677) sends the same scrubbed files to the AI Help account, after the cached documentation blocks, so nothing reaches the model that could not reach an issue.
 See design/doctor.md "Support bundles: redaction by construction" and `.claude/rules/config.md`.
+A declared secret may be given in `config.yaml` as a command that prints it (`SecretCommands`, #2843): a loaded config holds a marker in its place, and only the proxy's config read and the CLI's own two requests run the command (design/accounts.md "A credential given as a command").
 
 **Project-local definitions are untrusted.**
 `.incus-spawn/` is whatever a cloned repository ships, so project-local templates get only what stays inside their project (#765).

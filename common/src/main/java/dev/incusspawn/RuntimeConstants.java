@@ -52,5 +52,12 @@ public final class RuntimeConstants {
             new GeminiSetup(), new OpencodeSetup(), new AntigravitySetup()
     );
 
+    /**
+     * What marks a credential command of config.yaml in this process
+     * ({@link dev.incusspawn.config.SecretCommands}). Random per process, and so never part of a
+     * native image, so that no string from outside the process is taken for a command and run.
+     */
+    public static final String SECRET_COMMAND_NONCE = java.util.UUID.randomUUID().toString();
+
     private RuntimeConstants() {}
 }

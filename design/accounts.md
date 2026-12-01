@@ -595,6 +595,60 @@ The deeper fix would be to stop telling the container which mode it is in at all
 So dropping `CLAUDE_CODE_USE_VERTEX` and always baking the standard placeholder would make all three Claude types environmentally identical and every swap live.
 The open risks are Vertex model-ID mapping and the non-messages endpoints that currently fall through to `api.anthropic.com`; both want measuring against a real Vertex project rather than arguing about.
 
+## A credential given as a command (#2843)
+
+A key a tool declares `secret: true` may be written in `config.yaml` as `command: [program, argument...]`, and what the program prints is the credential.
+The secret then stays in a password manager or the desktop keyring, where `config.yaml` would hold it in plain text for every process of the user, every backup and every dotfile sync.
+Guests gain nothing from it: an instance holds only its proof either way.
+The user-facing reference is docs/CONFIGURATION.md "Keeping a credential in a password manager".
+
+**The entry is a marker string between the file and its readers.**
+The typed credential fields are strings, and accounts are read off the serialized tree by code that knows a credential only as a non-blank value.
+So `SecretCommands.lift` replaces each entry with a marker when the file is read, and `lower` writes the entry back on save (`Jjq.spawnConfig`, `Jjq.writeSpawnConfig`).
+Everything between carries the marker as it carries a literal: the account is configured and complete, a rename or a move into `accounts.default` takes it along, and a save that leaves it alone keeps the command.
+A new credential typed for that account replaces it, as it replaces a literal.
+The alternative was a credential type of its own in every typed class and every tree reader, which is most of the accounts code, for the two places that need to tell the difference.
+
+**A marker holds a random value of the process** (`RuntimeConstants.SECRET_COMMAND_NONCE`, so never part of a native image).
+No string from outside the process can be one: not a key a person pastes, not one `isx init` reads from the environment, not a value a tool definition supplies.
+Only `config.yaml` is lifted, and only under a credential namespace, so a template, a tool or a project's `.incus-spawn/` cannot make isx run a program on the host.
+
+**Only what sends a credential runs the command.**
+The proxy does, in `MitmProxy.useConfig`, the one path its start and every reload go through: `SpawnConfig.withSecrets` returns a configuration holding what the commands printed, and everything the proxy serves is derived from that one.
+It refuses `save`, which would write the secrets into the file.
+The CLI sends a credential in two places, AI Help (`AiHelpClient`) and pull request states (`PullRequestStates`), and each calls `SecretCommands.reveal` on the one value it is about to send.
+Asking the proxy for the value was the alternative; it would have made the proxy serve raw credentials over a socket, which it does not do today.
+Every other reader in the CLI asks only whether an account has a credential, which the marker answers without a vault being asked.
+
+**Only a declared credential is run.**
+`SecretRegistry` says which keys are credentials, by the rule the redactor uses: a declared leaf anywhere under its namespace.
+A command under any other key is never run and reads as empty, and `SecretCommands.problems` names it for the proxy log, `isx doctor` and `isx validate`, as it names a `command:` that is not a list.
+
+**The command runs with no shell and no terminal** (`SecretCommands.run`).
+The proxy is a systemd user unit or a launchd agent, so a vault that prompts on a terminal cannot work, and the docs say so first.
+The argv is run as written, its input is empty, its error output is discarded, and it has `SecretCommands.TIMEOUT`, so a vault waiting on a prompt nobody sees cannot hold the proxy's start or reload for longer.
+Its output, less one trailing newline, is the credential; a non-zero exit, no output, a second line or too much output is a failure.
+A second line is refused, never cut off: `pass show` prints the whole entry, and taking its first line silently would make a notes line a credential the day the entry is reordered.
+A failure is reported with the key's place and the reason, never with what the command printed.
+
+**A failed command keeps its account in place and serves nothing for it.**
+An empty key would make the account incomplete, and a namespace whose default is incomplete serves its next usable account.
+A vault locked at boot would then move every unpinned instance to another account, which is what a pin exists to prevent.
+So the key reads as `SecretCommands.FAILED`, which is not a credential, the account stays the one selected, and the proxy answers what would spend it with a 403 that names the account and why (`SpawnConfig.secretFailure`, beside the baked-identity refusals).
+It gives up serving the last value that worked, which a cache would allow.
+
+**The proxy runs every command on every read of the file, and keeps nothing between reads.**
+A rotated secret is picked up at the next reload and a command that started failing is never hidden.
+It gives up quiet reloads: a vault that asks per read asks again when an unrelated key of `config.yaml` changes.
+The CLI differs because the TUI sends a credential on every refresh: `reveal` keeps what a command printed for the life of the process, and runs a failed one again only after a minute.
+
+**The GitHub identity fingerprint takes the command line for the token.**
+`GhSetup.bakedAccountIdentity` hashes the token so that a changed token re-derives the commit identity.
+The CLI holds the marker and the proxy what the command printed, and both must compute the stamp the same, so `SecretCommands.fingerprintMaterial` gives both the command line (`withSecrets` records where each command was).
+It gives up noticing a token rotated behind an unchanged command.
+
+Left out: an unlock from a terminal that hands the secrets to the running proxy, and the ChatGPT and Google session files, which isx writes and refreshes, so a command that only reads does not fit them.
+
 ## A Git identity no account supplies (#2410)
 
 Without a GitHub account an agent has no name to commit under, since only `gh` writes one.

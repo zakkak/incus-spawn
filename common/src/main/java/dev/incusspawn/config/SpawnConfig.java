@@ -1067,16 +1067,63 @@ public class SpawnConfig extends UnreadableFile {
         hostPath = "";
     }
 
+    /**
+     * This configuration with each credential given as a command replaced by what the command
+     * prints ({@link SecretCommands}), or itself when it holds none. Only what sends a credential
+     * asks for it: the proxy, on each read of the file. A command that fails is said through {@code warn}, and its account then serves nothing
+     * ({@link #secretFailure}). The result refuses {@link #save}, which would write the secrets
+     * into the file.
+     *
+     * @param locations the keys tools declare a credential; a command anywhere else is not run
+     */
+    public SpawnConfig withSecrets(java.util.Collection<SecretRegistry.SecretLocation> locations,
+                                   java.util.function.Consumer<String> warn) {
+        return withSecrets(locations, SecretCommands::run, warn);
+    }
+
+    SpawnConfig withSecrets(java.util.Collection<SecretRegistry.SecretLocation> locations,
+                            SecretCommands.Runner runner, java.util.function.Consumer<String> warn) {
+        var tree = tree();
+        if (secretsResolved() || !SecretCommands.holdsCommand(tree)) return this;
+        var resolved = SecretCommands.resolve(tree, locations, runner, warn);
+        var config = Jjq.mapper().fromJqValue(resolved.tree(), SpawnConfig.class);
+        config.unreadable = unreadable;
+        config.secretSources = Map.copyOf(resolved.sources());
+        config.secretFailures = Map.copyOf(resolved.failures());
+        return config;
+    }
+
+    /** Whether any credential command of this configuration failed. */
+    public boolean anySecretFailed() {
+        return !secretFailures.isEmpty();
+    }
+
+    /**
+     * Why {@code account} of {@code namespace} has no credential after {@link #withSecrets}: its
+     * command "exited with status 1", or {@code ""} when none of its commands failed. A flat
+     * credential's command counts for the account it presents as.
+     */
+    public String secretFailure(String namespace, String account) {
+        if (secretFailures.isEmpty()) return "";
+        var own = secretFailures.get(SecretCommands.failureKey(namespace, account));
+        if (own != null) return own;
+        var flat = secretFailures.get(SecretCommands.failureKey(namespace, ""));
+        return flat != null && !AccountResolver.hasAccountsBlock(tree(), namespace) ? flat : "";
+    }
+
     public void save() {
         if (unreadable != null) {
             throw new IllegalStateException(unreadable + "; it is left as it is, so fix it and try again");
+        }
+        if (secretsResolved()) {
+            throw new IllegalStateException("This configuration holds what its credential commands printed, and is never saved");
         }
         try {
             migrateHostPath();
             var configFile = file();
             // Owner-only from the first byte (config contains tokens) and swapped in whole,
             // so concurrent CLI/TUI/proxy readers never see a truncated file.
-            OwnerOnlyFile.replace(configFile, ".config-", file -> Jjq.writeYaml(file, this, SchemaModeline.CONFIG));
+            OwnerOnlyFile.replace(configFile, ".config-", file -> Jjq.writeSpawnConfig(file, this));
         } catch (IOException e) {
             throw new RuntimeException("Failed to save config: " + e.getMessage(), e);
         }

@@ -452,6 +452,9 @@ public class MitmProxy {
         if (instance != null && !instance.bakedIdentities().isEmpty()) {
             refuseIfUnservable(state, instance, domain);
         }
+        if (!proven.isEmpty() && state.config().anySecretFailed()) {
+            refuseFailedCommand(state, instance, domain, proven);
+        }
         if (instance != null && !proven.isEmpty() && googleAuth.enabled()) {
             // A sign-in account holds no credential to put in place of the proof (#2443); only
             // while one is configured, so every other proven request pays one field read
@@ -612,11 +615,44 @@ public class MitmProxy {
     }
 
     /**
+     * Refuses a proven request whose account gets its credential from a command that failed at
+     * the last config read (#2843). The account keeps its place, so no other account is spent in
+     * its stead, and a request carrying the guest's own key is never refused here.
+     */
+    private static void refuseFailedCommand(ConfigState state, InstanceRegistry.InstanceAccounts instance,
+                                            String domain, Set<String> proven) {
+        for (var namespace : dev.incusspawn.config.AccountSelection.namespacesForDomain(
+                state.namespacesByDomain(), domain)) {
+            var setup = state.setupsByNamespace().get(namespace);
+            if (setup == null || !proven.contains(namespace)) continue;
+            String account;
+            try {
+                account = dev.incusspawn.config.AccountResolver.effectiveAccount(state.configTree(), namespace,
+                        setup.accountShape(), instance == null ? null : instance.accountsByNamespace().get(namespace));
+            } catch (dev.incusspawn.config.AccountResolver.UnknownAccountException e) {
+                continue; // refused on its own terms
+            }
+            var failure = state.config().secretFailure(namespace, account);
+            if (!failure.isEmpty()) {
+                throw new dev.incusspawn.config.AccountSelection.UnservableAccountException(namespace,
+                        "The " + namespace + " account '" + account + "' reads its credential from a command in"
+                        + " config.yaml, and the command " + failure + " when the isx proxy last read the file."
+                        + " Unlock the password manager on the host, then run 'isx proxy restart'.");
+            }
+        }
+    }
+
+    /**
      * Take on config.yaml and the tool definitions as a new {@link ConfigState}: the one path
      * construction and every reload go through. Returns the state it replaced.
      */
-    private ConfigState useConfig(dev.incusspawn.config.SpawnConfig config) {
-        var setups = ToolProxyResolver.proxyToolSetups(config, dev.incusspawn.tool.ToolDefLoader.withoutProjectTools(config.getSearchPaths()));
+    private ConfigState useConfig(dev.incusspawn.config.SpawnConfig asRead) {
+        var setups = ToolProxyResolver.proxyToolSetups(asRead, dev.incusspawn.tool.ToolDefLoader.withoutProjectTools(asRead.getSearchPaths()));
+        // Every credential given as a command is run here, on each read of the file (#2843):
+        // everything below is derived from what the commands printed
+        var secrets = dev.incusspawn.config.SecretRegistry.locations(setups);
+        dev.incusspawn.config.SecretCommands.problems(asRead, secrets).forEach(p -> ProxyLog.warn("config.yaml: " + p));
+        var config = asRead.withSecrets(secrets, ProxyLog::warn);
         var tree = config.tree();
         var previous = configState;
         var nested = InheritedProof.nested();

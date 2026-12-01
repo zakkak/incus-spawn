@@ -94,11 +94,38 @@ public final class Jjq {
     }
 
     public static SpawnConfig spawnConfig(String yaml) throws IOException {
+        // A file that names no command binds as it always did
+        if (yaml.contains(SecretCommands.KEY)) {
+            try {
+                var tree = io.hyperfoil.tools.jjq.yaml.JqYaml.parse(yaml, YamlOptions.STRICT);
+                var lifted = SecretCommands.lift(tree);
+                if (lifted != tree) return MAPPER.fromJqValue(lifted, SpawnConfig.class);
+            } catch (RuntimeException failed) {
+                // read again below, which says what is wrong with the file and on which line
+            }
+        }
         return YAML.readValue(yaml, SpawnConfig.class);
     }
 
     public static SpawnConfig spawnConfig(java.nio.file.Path file) throws IOException {
-        return YAML.readValue(file, SpawnConfig.class);
+        String yaml;
+        try {
+            yaml = java.nio.file.Files.readString(file);
+        } catch (IOException | RuntimeException undecodable) {
+            return YAML.readValue(file, SpawnConfig.class);
+        }
+        // The file's own read otherwise, which also decodes what a plain read does not
+        return yaml.contains(SecretCommands.KEY) ? spawnConfig(yaml) : YAML.readValue(file, SpawnConfig.class);
+    }
+
+    /** config.yaml as {@link SpawnConfig#save} writes it: each credential command as its {@code command:} entry. */
+    static void writeSpawnConfig(java.nio.file.Path file, SpawnConfig config) throws IOException {
+        java.nio.file.Files.writeString(file, SchemaModeline.CONFIG.line() + "\n" + spawnConfigYaml(config));
+    }
+
+    /** {@code config} as YAML, each credential command as its {@code command:} entry. */
+    public static String spawnConfigYaml(SpawnConfig config) {
+        return io.hyperfoil.tools.jjq.yaml.JqYaml.toYaml(SecretCommands.lower(MAPPER.toJqValue(config)));
     }
 
     /** {@code mcp.yaml}; null for an empty document. */

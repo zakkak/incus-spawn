@@ -171,7 +171,9 @@ public final class PullRequestStates {
             return null;
         }
         if (account.isEmpty() || AccountResolver.INHERIT.equals(account)) return null;
-        var token = AccountResolver.value(config, GhSetup.NAMESPACE, account, "token");
+        var token = dev.incusspawn.config.SecretCommands.reveal(
+                AccountResolver.value(config, GhSetup.NAMESPACE, account, "token"),
+                "the token of GitHub account '" + account + "'", dev.incusspawn.Warnings::warn);
         return token == null || token.isBlank() ? null : token;
     }
 

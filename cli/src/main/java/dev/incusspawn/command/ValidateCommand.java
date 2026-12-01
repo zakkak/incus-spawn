@@ -179,6 +179,8 @@ public class ValidateCommand extends BaseCommand {
         CachedRepositoryRules.check(repositories, mirrors, acrossAccounts, problems::add);
         config.confirmedCache().maxSize(problems::add);
         ToolProxyResolver.servedConfirmedCacheDomains(config, acrossAccounts, problems::add);
+        problems.addAll(dev.incusspawn.config.SecretCommands.problems(config,
+                dev.incusspawn.config.SecretRegistry.locations(tools)));
         problems.forEach(p -> findings.add(warning(p)));
         var tree = config.tree();
         UnreadConfigKeys.misspelt(tree, tools).forEach(note -> findings.add(warning(note)));

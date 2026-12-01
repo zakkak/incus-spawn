@@ -78,7 +78,7 @@ Every tool that injects credentials already describes them: a `ToolDef.ConfigEnt
 Knowing what a credential *looks like* is a separate job, and lives in `SecretRedactor` alongside the token-shape patterns, so the registry stays provably declaration-derived.
 The first implementation instead hardcoded two keys, and it went stale the way a hardcoded list always does: `bob.apiKey`, `openai.apiKey` and every YAML-declared tool secret (`typesafe.apiKey`) were written into support archives in the clear.
 A registry fed by the declarations cannot drift, because the same declaration that makes the proxy inject a credential is what makes the redactor remove it.
-A future pluggable secrets backend — keychain, 1Password, environment — reads the same locations; that is the seam it plugs into.
+A credential given as a command reads the same locations: only a declared one is run (design/accounts.md "A credential given as a command").
 
 **A declaration holds wherever the key appears.**
 A declared leaf is redacted at its exact path *and* anywhere else under its tool's namespace.

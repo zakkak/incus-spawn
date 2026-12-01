@@ -684,7 +684,12 @@ public class DoctorCommand extends BaseCommand {
         var config = SpawnConfig.load();
         var findings = new ArrayList<>(credentialFindings(config, ToolProxyResolver.proxyToolSetups(config),
                 toolInUse(), Inheritance.here()));
-        findings.addAll(unreadKeyFindings(config.tree(), UnreadConfigKeys.trustedTools(config)));
+        var trusted = UnreadConfigKeys.trustedTools(config);
+        findings.addAll(unreadKeyFindings(config.tree(), trusted));
+        // A credential command the proxy would not run (#2843)
+        dev.incusspawn.config.SecretCommands.problems(config, dev.incusspawn.config.SecretRegistry.locations(trusted))
+                .forEach(problem -> findings.add(Finding.warn("Credential commands in config.yaml",
+                        "(" + problem + ")", new Remediation("Correct it in config.yaml", false, null))));
         var gitIdentity = hostGitIdentityFinding(config);
         if (gitIdentity != null) findings.add(gitIdentity);
         return findings;

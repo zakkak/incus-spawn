@@ -163,6 +163,57 @@ Before `isx account remove` removes an account, it tells you what still uses it.
 An instance set to an account that no longer exists stops working rather than using another account.
 `isx doctor` and `isx account show` report such instances.
 
+### Keeping a credential in a password manager
+
+A key or token in `config.yaml` can be a command that prints it, so the secret stays in your password manager or keyring.
+Write `command:` under the key, as a list of the program and its arguments:
+
+```yaml
+claude:
+  accounts:
+    work:
+      type: api-key
+      apiKey:
+        command: ["secret-tool", "lookup", "service", "anthropic", "account", "work"]
+github:
+  accounts:
+    personal:
+      token:
+        command: ["op", "read", "op://Private/GitHub isx/token"]
+```
+
+The command must be able to run without a terminal.
+The proxy runs it in the background, each time it starts and each time `config.yaml` or a tool definition changes.
+A vault that unlocks through an agent or a window works, and one that asks for a passphrase in the terminal does not.
+
+| Vault | Example command | How it unlocks |
+| --- | --- | --- |
+| GNOME Keyring, KWallet | `secret-tool lookup ...` | At login |
+| pass | `pass show ...` | The gpg-agent cache, or a graphical pinentry |
+| 1Password | `op read op://...` | The desktop app's window |
+| macOS Keychain | `security find-generic-password -w ...` | A Keychain window |
+
+isx runs the program directly, with no shell, no input and its error output discarded.
+The credential is what the command prints, less one trailing newline.
+The command must exit with 0 within 30 seconds and print exactly one line.
+For a `pass` entry with more lines, print the first: `["sh", "-c", "pass show isx/github | head -n 1"]`.
+
+When a command fails, the proxy refuses the requests that need its account, and no other account takes its place.
+Unlock the vault and run `isx proxy restart`, which runs the commands again.
+The proxy log, which `isx proxy logs` follows, names the key and why the command failed, and does not include what it printed.
+
+`isx ask`, `isx doctor --explain`, `isx overview` and the TUI run the command themselves when they send that credential.
+One run of isx keeps what the command printed, and waits a minute before it runs a failed command again.
+
+Only a key that a tool declares as a credential can be a command, and only in `config.yaml`.
+A template or a tool definition cannot give one.
+
+`isx init` and `isx account add` keep a command when they save the file, and replace it only when you enter a new credential for that account.
+`isx doctor` and `isx validate` name a `command:` that isx would not run.
+
+A GitHub account's commit identity follows its token.
+With a command, isx cannot see that the token behind it changed, so run `isx account set` again after you point the command at another GitHub user.
+
 ### Inheriting the outer instance's account
 
 An isx running inside an isx instance serves its own instances from its own `config.yaml`.

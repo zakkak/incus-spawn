@@ -762,6 +762,26 @@ class CredentialProofProxyTest {
         assertTrue(log.contains("account of type 'oauth'"), log);
     }
 
+    static String claudeFromCommand(String... command) {
+        return "claude:\n  accounts:\n    outer:\n      type: api-key\n      apiKey:\n        command: [\""
+                + String.join("\", \"", command) + "\"]\n"
+                + "    other:\n      type: api-key\n      apiKey: sk-ant-other\n  default: outer\n";
+    }
+
+    @Test void aKeyGivenAsACommandIsWhatTheCommandPrints() throws Exception {
+        serve(claudeFromCommand("/bin/echo", "sk-ant-from-the-vault"));
+        var got = request(false, ANTHROPIC, "x-api-key", ProofTestSupport.token("claude", "sk-ant-"));
+        assertEquals("sk-ant-from-the-vault", got.key());
+    }
+
+    @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void aKeyWhoseCommandFailsIsRefusedAndNoOtherAccountIsSpent(boolean websocket) throws Exception {
+        serve(claudeFromCommand("/bin/sh", "-c", "echo printed-by-the-command; exit 4"));
+        var log = refuseProvenRequest(websocket);
+        assertTrue(log.contains("the command exited with status 4"), log);
+        assertFalse(Files.readString(dev.incusspawn.Environment.proxyLifecycleLogFile()).contains("printed-by-the-command"));
+    }
+
     String refuseProvenRequest(boolean websocket) throws Exception {
         var logFile = dev.incusspawn.Environment.proxyLifecycleLogFile();
         var before = Files.exists(logFile) ? Files.readString(logFile).length() : 0;

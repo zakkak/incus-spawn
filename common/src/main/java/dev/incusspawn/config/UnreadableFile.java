@@ -15,6 +15,26 @@ abstract class UnreadableFile extends UndeclaredKeys {
     @JqIgnore
     String unreadable;
 
+    /**
+     * Where each credential command of this configuration was before {@link SpawnConfig#withSecrets}
+     * replaced it with what it printed, or null for a configuration as read from the file.
+     */
+    @JqIgnore
+    java.util.Map<String, String> secretSources;
+
+    /** Why a credential command failed, by namespace and account ({@link SecretCommands#failureKey}). */
+    @JqIgnore
+    java.util.Map<String, String> secretFailures = java.util.Map.of();
+
+    /** Whether this configuration holds what its credential commands printed; it then refuses a save. */
+    public boolean secretsResolved() {
+        return secretSources != null;
+    }
+
+    java.util.Map<String, String> secretSources() {
+        return secretSources == null ? java.util.Map.of() : secretSources;
+    }
+
     /** Why config.yaml could not be read, or null when it was: then this configuration is an empty stand-in. */
     public String unreadableReason() {
         return unreadable;

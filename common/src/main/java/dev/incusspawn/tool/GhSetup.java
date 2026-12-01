@@ -111,7 +111,9 @@ public class GhSetup implements ToolSetup {
         if (token.isBlank()) return "";
         var email = AccountResolver.value(config, NAMESPACE, account, "email");
         var name = AccountResolver.value(config, NAMESPACE, account, "name");
-        var material = token + "\0" + email + (name.isBlank() ? "" : "\0" + name);
+        // A token given as a command counts as its command line: the CLI does not run it (#2843)
+        var material = dev.incusspawn.config.SecretCommands.fingerprintMaterial(config, NAMESPACE, account, "token")
+                + "\0" + email + (name.isBlank() ? "" : "\0" + name);
         return account + IDENTITY_FINGERPRINT_SEPARATOR + fingerprint(material);
     }
 

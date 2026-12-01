@@ -17,8 +17,8 @@
             "type": "object",
             "properties": {
               "type": {"enum": ["api-key", "oauth", "vertex"], "description": "api-key is an Anthropic API key, oauth is a Claude Pro or Max token, vertex is Google Cloud Vertex AI."},
-              "apiKey": {"type": "string", "description": "The Anthropic API key, for type api-key."},
-              "oauthToken": {"type": "string", "description": "The token claude setup-token minted, for type oauth."},
+              "apiKey": {"$ref": "#/definitions/credential", "description": "The Anthropic API key, for type api-key: the key, or a command that prints it."},
+              "oauthToken": {"$ref": "#/definitions/credential", "description": "The token claude setup-token minted, for type oauth: the token, or a command that prints it."},
               "cloudMlRegion": {"type": "string", "description": "The Vertex AI region, for type vertex."},
               "vertexProjectId": {"type": "string", "description": "The Google Cloud project, for type vertex."}
             }
@@ -203,6 +203,25 @@
     }
   },
   "definitions": {
+    "credential": {
+      "description": "A credential: the secret itself, or a command that prints it, so that it stays in a password manager.",
+      "oneOf": [
+        {"type": "string"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": {
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string"},
+              "description": "The program and its arguments, run with no shell and no terminal. What it prints, less one trailing newline, is the credential."
+            }
+          }
+        }
+      ]
+    },
     "duration": {
       "type": ["string", "integer"],
       "description": "A duration such as 30s, 5m, 2h or 7d. 0 is none."

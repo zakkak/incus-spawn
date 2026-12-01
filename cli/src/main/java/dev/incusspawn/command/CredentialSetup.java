@@ -1443,6 +1443,10 @@ class CredentialSetup {
      */
     static String maskSecret(String secret) {
         if (secret == null) return "****";
+        // Given as a command (#2843): the command line is no secret, and there is no value to mask
+        if (dev.incusspawn.config.SecretCommands.isCommand(secret)) {
+            return "from the command " + dev.incusspawn.config.SecretCommands.shown(secret);
+        }
         var prefix = "";
         for (var p : KNOWN_PREFIXES) {
             if (secret.startsWith(p)) { prefix = p; break; }
